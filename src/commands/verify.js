@@ -68,6 +68,12 @@ function runOneVerification(repoRoot, verification, exec) {
 // the real exit code and current commit sha so a later reviewer can tell
 // whether it still applies to the commit under review.
 //
+// Manual verification entries are skipped here (not executed, not errored
+// on) — a feature can freely mix automated and manual verification, and
+// each is recorded independently: automated via this function, manual via
+// "sdlc-harness evidence manual". pass-gate.js checks both independently,
+// so skipping manual here never lets a feature complete without it.
+//
 // `exec` defaults to child_process.spawnSync and exists as an injection
 // point for tests that need to simulate side effects (like a concurrent
 // writer) happening exactly when a verification command runs.
@@ -83,12 +89,9 @@ export function runVerify(repoRoot, featureId, { exec = spawnSync } = {}) {
     if (!feature) throw new FeatureNotFoundError(featureId);
 
     const verifications = feature.verification || [];
-    if (verifications.some((verification) => verification.type === 'manual')) {
-      throw new Error(
-        `Feature ${featureId} contains manual verification; record it with "sdlc-harness evidence manual" instead of executing it as shell code`,
-      );
-    }
-    const results = verifications.map((v) => runOneVerification(repoRoot, v, exec));
+    const automatedVerifications = verifications.filter((v) => v.type !== 'manual');
+    const manualSkipped = verifications.length - automatedVerifications.length;
+    const results = automatedVerifications.map((v) => runOneVerification(repoRoot, v, exec));
     const ok = results.length > 0 && results.every((r) => r.exitCode === 0);
     const commitSha = currentCommitSha(repoRoot);
     const recordedAt = new Date().toISOString();
@@ -130,7 +133,7 @@ export function runVerify(repoRoot, featureId, { exec = spawnSync } = {}) {
       commands: results.map((r) => ({ command: r.command, exit_code: r.exitCode })),
     });
 
-    return { ok, featureId, results };
+    return { ok, featureId, results, manualSkipped };
   } finally {
     if (autoClaimed) releaseFeature(repoRoot, featureId, { owner: config.defaultOwner });
   }

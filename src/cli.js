@@ -383,6 +383,9 @@ async function main() {
           const label = r.exitCode === 0 ? 'PASS' : 'FAIL';
           console.log(`[${label}] ${r.command} (exit ${r.exitCode})`);
         }
+        if (result.manualSkipped > 0) {
+          console.log(`Skipped ${result.manualSkipped} manual verification(s); record with "sdlc-harness evidence manual".`);
+        }
         if (!result.ok) {
           console.error(`Verification failed for ${featureId}.`);
           process.exitCode = 1;

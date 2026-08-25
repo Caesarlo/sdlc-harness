@@ -155,18 +155,42 @@ test('verify requires an active claim in team mode and does not auto-release it'
   assert.equal(saved.features[0].claim.id, 'team-claim');
 });
 
-test('verify refuses manual verification before executing any command', () => {
+test('verify skips manual entries and records evidence for the automated ones alongside them', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sdlc-harness-'));
-  seedRepo(dir, [
+  const featureListPath = seedRepo(dir, [
     { type: 'automated', command: NODE_TRUE, expected: 'exit 0' },
     { type: 'manual', command: 'Confirm the UI looks correct', expected: 'UI is correct' },
   ]);
+
+  const result = runVerify(dir, 'M0-FEAT-001');
+  assert.equal(result.ok, true);
+  assert.equal(result.results.length, 1);
+  assert.equal(result.results[0].command, NODE_TRUE);
+  assert.equal(result.manualSkipped, 1);
+
+  const saved = JSON.parse(fs.readFileSync(featureListPath, 'utf8'));
+  const evidence = saved.features[0].evidence;
+  assert.equal(evidence.length, 1);
+  assert.equal(evidence[0].kind, 'test');
+  assert.equal(evidence[0].command, NODE_TRUE);
+  assert.equal(evidence[0].result, 'passed');
+});
+
+test('verify is a no-op that records nothing when every verification is manual', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sdlc-harness-'));
+  const featureListPath = seedRepo(dir, [
+    { type: 'manual', command: 'Confirm the UI looks correct', expected: 'UI is correct' },
+  ]);
   let executions = 0;
-  assert.throws(
-    () => runVerify(dir, 'M0-FEAT-001', { exec: () => { executions += 1; return { status: 0 }; } }),
-    /contains manual verification/,
-  );
+
+  const result = runVerify(dir, 'M0-FEAT-001', { exec: () => { executions += 1; return { status: 0 }; } });
+  assert.equal(result.ok, false);
+  assert.equal(result.results.length, 0);
+  assert.equal(result.manualSkipped, 1);
   assert.equal(executions, 0);
+
+  const saved = JSON.parse(fs.readFileSync(featureListPath, 'utf8'));
+  assert.equal(saved.features[0].evidence.length, 0);
 });
 
 test('verify in solo mode does not release a claim that already existed before this call', () => {
