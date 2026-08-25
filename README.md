@@ -277,8 +277,8 @@ Run `sdlc-harness --help` (or `-h`) for the full command list, or `sdlc-harness 
 | `sdlc-harness feature complete <feature-id>` | Atomically require an active claim, passing current-commit verification, dependencies, and a later passing review before moving to `passing`. |
 | `sdlc-harness feature block <feature-id> --reason <text>` | Record a blocker, release the claim, and move the feature to `blocked`. |
 | `sdlc-harness feature reopen <feature-id>` | Clear a blocker and return a blocked feature to `not_started`. |
-| `sdlc-harness verify <feature-id>` | Actually run a feature's declared verification commands and record real pass/fail evidence (with exit code and commit sha) — the only supported way to add "test" evidence. |
-| `sdlc-harness evidence manual <feature-id> ...` | Record an attested result for a declared `manual` verification without executing its description as shell code. |
+| `sdlc-harness verify <feature-id>` | Actually run a feature's declared *automated* verification commands and record real pass/fail evidence (with exit code and commit sha) — the only supported way to add "test" evidence. `manual` entries in the same feature are skipped, not executed and not required to already be recorded. |
+| `sdlc-harness evidence manual <feature-id> --verification <1-based index> ...` | Record an attested result for a declared `manual` verification without executing its description as shell code. `--verification` is the entry's 1-based position in the feature's `verification` array. |
 | `sdlc-harness evidence approval <artifact> --actor <id> --summary <text>` | Record human/business approval as project-level evidence bound to the artifact's SHA-256 content hash and current commit. Editing the artifact makes the approval stale and `validate` fails until it is approved again. |
 | `sdlc-harness review record <feature-id> ...` | Record structured review evidence bound to the current commit. |
 | `sdlc-harness claim <feature-id>` | Atomically claim a feature (sets `owner`, moves `not_started` → `in_progress`), subject to the owner's WIP limit. |

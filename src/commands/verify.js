@@ -92,7 +92,12 @@ export function runVerify(repoRoot, featureId, { exec = spawnSync } = {}) {
     const automatedVerifications = verifications.filter((v) => v.type !== 'manual');
     const manualSkipped = verifications.length - automatedVerifications.length;
     const results = automatedVerifications.map((v) => runOneVerification(repoRoot, v, exec));
-    const ok = results.length > 0 && results.every((r) => r.exitCode === 0);
+    // A pure-manual feature (or an all-manual remainder after filtering)
+    // has nothing automated to fail, so it's vacuously ok — schema
+    // validation already guarantees `verifications` itself is non-empty,
+    // so an empty `automatedVerifications` here only ever means "manual
+    // only", never "nothing declared at all".
+    const ok = automatedVerifications.length === 0 || results.every((r) => r.exitCode === 0);
     const commitSha = currentCommitSha(repoRoot);
     const recordedAt = new Date().toISOString();
 

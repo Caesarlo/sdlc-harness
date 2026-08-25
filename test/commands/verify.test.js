@@ -176,7 +176,7 @@ test('verify skips manual entries and records evidence for the automated ones al
   assert.equal(evidence[0].result, 'passed');
 });
 
-test('verify is a no-op that records nothing when every verification is manual', () => {
+test('verify is a vacuously-ok no-op that records nothing when every verification is manual', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sdlc-harness-'));
   const featureListPath = seedRepo(dir, [
     { type: 'manual', command: 'Confirm the UI looks correct', expected: 'UI is correct' },
@@ -184,7 +184,10 @@ test('verify is a no-op that records nothing when every verification is manual',
   let executions = 0;
 
   const result = runVerify(dir, 'M0-FEAT-001', { exec: () => { executions += 1; return { status: 0 }; } });
-  assert.equal(result.ok, false);
+  // Nothing automated was declared, so nothing automated failed — a
+  // pure-manual feature (e.g. an ADR/decision-record feature) must not
+  // read as a verification failure just because it has no commands to run.
+  assert.equal(result.ok, true);
   assert.equal(result.results.length, 0);
   assert.equal(result.manualSkipped, 1);
   assert.equal(executions, 0);

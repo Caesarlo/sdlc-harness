@@ -89,7 +89,7 @@ const HELP_TEXT = {
     ],
   },
   verify: {
-    summary: "Run a feature's declared verification commands and record pass/fail evidence.",
+    summary: "Run a feature's declared automated verification commands and record pass/fail evidence. Manual entries are skipped — record those with \"evidence manual\".",
     usage: ['sdlc-harness verify <feature-id>'],
   },
   review: {
@@ -126,7 +126,7 @@ const HELP_TEXT = {
     summary: 'Record or import verification/approval evidence.',
     usage: [
       'sdlc-harness evidence approval <artifact> --actor <id> --summary <text>',
-      'sdlc-harness evidence manual <feature-id> --verification <index> --result <passed|failed> --notes <text> [--actor <id>]',
+      'sdlc-harness evidence manual <feature-id> --verification <1-based index> --result <passed|failed> --notes <text> [--actor <id>]',
       'sdlc-harness evidence import <feature-id> --ci-run <run-id> [--owner <o>] [--repo <r>]',
     ],
   },
@@ -386,7 +386,9 @@ async function main() {
         if (result.manualSkipped > 0) {
           console.log(`Skipped ${result.manualSkipped} manual verification(s); record with "sdlc-harness evidence manual".`);
         }
-        if (!result.ok) {
+        if (result.results.length === 0) {
+          console.log(`No automated verification to run for ${featureId}.`);
+        } else if (!result.ok) {
           console.error(`Verification failed for ${featureId}.`);
           process.exitCode = 1;
         } else {
@@ -622,7 +624,7 @@ async function main() {
         );
         const featureId = positional[0];
         if (!featureId || !flags['--verification'] || !flags['--result'] || !flags['--notes']) {
-          console.error('Usage: sdlc-harness evidence manual <feature-id> --verification <index> --result <passed|failed> --notes <text> [--actor <id>]');
+          console.error('Usage: sdlc-harness evidence manual <feature-id> --verification <1-based index> --result <passed|failed> --notes <text> [--actor <id>]');
           process.exitCode = 1;
           return;
         }

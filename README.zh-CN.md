@@ -268,8 +268,8 @@ git config core.hooksPath .githooks
 | `sdlc-harness feature complete <feature-id>` | 原子检查有效 claim、依赖、当前提交上的验证证据和后置 review，再推进到 `passing`。 |
 | `sdlc-harness feature block <feature-id> --reason <text>` | 记录阻塞原因、释放 claim 并推进到 `blocked`。 |
 | `sdlc-harness feature reopen <feature-id>` | 清除阻塞，将功能恢复到 `not_started`。 |
-| `sdlc-harness verify <feature-id>` | 真正运行一个功能声明的验证命令，并记录真实的通过/失败证据（含退出码和 commit sha）——这是添加“测试类”证据唯一支持的方式。 |
-| `sdlc-harness evidence manual <feature-id> ...` | 为声明为 `manual` 的检查记录具名证据，不把描述当 shell 命令执行。 |
+| `sdlc-harness verify <feature-id>` | 真正运行一个功能声明的 *automated* 验证命令，并记录真实的通过/失败证据（含退出码和 commit sha）——这是添加"测试类"证据唯一支持的方式。同一 feature 里的 `manual` 条目会被跳过，既不执行也不要求已提前记录。 |
+| `sdlc-harness evidence manual <feature-id> --verification <1-based 序号> ...` | 为声明为 `manual` 的检查记录具名证据，不把描述当 shell 命令执行。`--verification` 是该条目在 feature 的 `verification` 数组里的位置，从 1 开始计数。 |
 | `sdlc-harness evidence approval <artifact> --actor <id> --summary <text>` | 将人的业务批准记录为项目级 evidence，绑定 artifact 的 SHA-256 内容哈希和当前 commit；文件变化后批准自动失效，重新批准前 `validate` 失败。 |
 | `sdlc-harness review record <feature-id> ...` | 记录绑定当前 commit 的结构化 review 证据。 |
 | `sdlc-harness claim <feature-id>` | 原子化地认领一个功能（设置 `owner`，把状态从 `not_started` 推进到 `in_progress`），受 owner 的 WIP 上限约束。 |
