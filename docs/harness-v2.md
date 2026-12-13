@@ -1,6 +1,6 @@
 # 分级验证与跨仓协作
 
-本指南适用于 0.4.0。未全局安装时，在目标项目根目录用 `npx @caesarlo/sdlc-harness@0.4.1` 替换示例中的 `sdlc-harness`。命令只在可信仓库中执行，项目验证及 Hub 联合验收会运行项目提供的脚本。
+本指南适用于 0.4.0 及以上版本。未全局安装时，在目标项目根目录用 `npx @caesarlo/sdlc-harness@latest` 替换示例中的 `sdlc-harness`。命令只在可信仓库中执行，项目验证及 Hub 联合验收会运行项目提供的脚本。
 
 [完整架构和流程图](architecture.zh-CN.md) · [English diagrams](architecture.md)
 

@@ -36,7 +36,7 @@
   <a href="https://www.gump.top/sdlc-harness-docs/">Full documentation</a>
 </p>
 
-<p align="center"><code>npx @caesarlo/sdlc-harness adopt</code></p>
+<p align="center"><code>npx @caesarlo/sdlc-harness@latest adopt</code></p>
 
 The **Software Development Life Cycle (SDLC)** is the complete process through which software
 moves from requirements and architecture to implementation, verification, deployment, and
@@ -105,19 +105,19 @@ Requires **Node.js 22 or later**.
 
 ```bash
 cd your-project
-npx @caesarlo/sdlc-harness adopt
+npx @caesarlo/sdlc-harness@latest adopt
 git config core.hooksPath .githooks
-npx @caesarlo/sdlc-harness validate
-npx @caesarlo/sdlc-harness status
+npx @caesarlo/sdlc-harness@latest validate
+npx @caesarlo/sdlc-harness@latest status
 ```
 
 ### Start in an empty repository
 
 ```bash
 mkdir your-project && cd your-project
-npx @caesarlo/sdlc-harness init
+npx @caesarlo/sdlc-harness@latest init
 git config core.hooksPath .githooks
-npx @caesarlo/sdlc-harness validate
+npx @caesarlo/sdlc-harness@latest validate
 ```
 
 Then ask your coding agent to read `AGENTS.md` and help define or decompose the first real
@@ -182,7 +182,7 @@ The harness provides three layers:
 `status` gives an agent or developer the same machine-readable view of current work:
 
 ```bash
-npx @caesarlo/sdlc-harness status
+npx @caesarlo/sdlc-harness@latest status
 ```
 
 ```json
