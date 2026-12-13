@@ -6,10 +6,6 @@
   </picture>
 </p>
 
-**[Progressive verification, focused context and multi-repo Hub](docs/harness-v2.md)** · Start with `sdlc-harness context`. Existing repositories can preview migration using `sdlc-harness upgrade --dry-run`.
-
-**Local build pilot** · In a frontend repository with 182 features, `status` used 17,208 tokens. `context` plus `feature show --with-refs` used 1,274 (`o200k_base`). Median focused verification took **12.03 seconds**. The full command path failed its Nginx check, so project acceptance remains blocked. [Measurement notes](docs/harness-v2.md#试点测量).
-
 <h1 align="center">SDLC-Harness</h1>
 
 <p align="center">
@@ -52,6 +48,34 @@ progress checkpoints live beside the code instead of disappearing into chat hist
 
 It is agent-independent: any coding agent that can read `AGENTS.md` and repository files can
 follow the workflow. Claude Code also receives thin skill wrappers for easier discovery.
+
+**[Progressive verification, focused context and multi-repo Hub](docs/harness-v2.md)** · Start with `sdlc-harness context`. Existing repositories can preview migration using `sdlc-harness upgrade --dry-run`.
+
+## Anonymized benchmark
+
+Both groups used the same code and dependencies with evidence reuse disabled. Across three runs per group, the median wait for focused feedback fell by **58.9 seconds**.
+
+| Metric | Original workflow | Focused workflow | Reduction |
+| --- | ---: | ---: | ---: |
+| Median feature verification time | 70.95 s | 12.03 s | **83.0%** |
+| Status query (`status` → `context`) | 17,208 tokens | 478 tokens | **97.2%** |
+| Sample session startup input | 205,870 tokens | 5,597 tokens | **97.3%** |
+
+### Timing by run
+
+| Run within group | Original commands | Focused verification |
+| --- | ---: | ---: |
+| First | 94.38 s | 11.28 s |
+| Second | 70.95 s | 12.03 s |
+| Third | 32.84 s | 12.66 s |
+
+Each focused run covered **6 test files with 50 tests passing and 1 skipped**. Timing spans CLI launch to exit and excludes dependency installation and manual checks. The columns show run order within each group. The runs were unpaired.
+
+**Interpreting the results**
+
+The original workflow continued into project checks after the focused tests. Each run failed before the full test suite began. The 83.0% reduction measures the wait for local feedback in this sample. Full acceptance still requires passing project checks. Its successful runtime remains unknown.
+
+Input counts use `o200k_base`. The startup sample compares reading the full history and index with loading a summary and feature details on demand. The two queries `context` and `feature show --with-refs` used 1,274 tokens combined. Actual costs depend on what you read, cache usage and model output.
 
 ## The problem it solves
 
@@ -99,20 +123,49 @@ npx @caesarlo/sdlc-harness validate
 Then ask your coding agent to read `AGENTS.md` and help define or decompose the first real
 milestone.
 
-## What changes in the agent workflow
+## System architecture
+
+Developers, agents and CI use the same CLI. Solid lines show the local execution path. Dashed lines indicate optional integrations.
 
 ```mermaid
-flowchart LR
-    Goal["Developer provides a goal"] --> Guide["Agent reads AGENTS.md"]
-    Guide --> State["Loads active feature, dependencies, and source_refs"]
-    State --> Work["Implements and verifies one feature"]
-    Work --> Evidence["Records verification and review evidence"]
-    Evidence --> Validate["sdlc-harness validate"]
-    Validate -->|pass| Ship["Commit / CI / deployment"]
-    Validate -->|fail| Work
-    Ship --> Checkpoint["Update progress.md"]
-    Checkpoint --> Guide
+flowchart TB
+  User["Developer · Agent · CI"] --> CLI["SDLC Harness CLI"]
+  CLI --> Read["Context & traceability"]
+  CLI --> Life["Feature lifecycle"]
+  CLI --> Gate["Verification"]
+  Read --> Docs["Docs & progress"]
+  Life --> State["feature_list.json"]
+  Read --> State
+  Gate --> State
+  Gate --> Tools["Git · tests · build"]
+  State --> Audit["Events and archives"]
+  State -.-> Hub["Optional Hub"]
+  Hub -.-> Repos["Registered repositories"]
+  classDef focus fill:#FEF3C7,stroke:#B45309,color:#78350F
+  class CLI focus
 ```
+[Explore all seven architecture and workflow diagrams](docs/architecture.md)
+
+## How the CLI chooses tests
+
+Preview with `verify F-001 --plan`. Only checks explicitly marked full can move to the milestone. Manual checks stay mandatory and need observation records.
+
+```mermaid
+flowchart TB
+  Input["Policy · scope · Git changes"] --> A{"Progressive mode?"}
+  A -->|No| L["Keep declared checks"]
+  A -->|Yes| B{"Full run required?"}
+  B -->|Yes| Full["Include project checks"]
+  B -->|No| C{"Local automated check?"}
+  C -->|No| L
+  C -->|Yes| Local["Run local checks"]
+  Local -.-> Later["Defer full checks to milestone"]
+  Full --> R["Record results"]
+  L --> R
+  Local --> R
+```
+
+High risk, a matching trigger path, unavailable diffs with configured triggers, or `--full` expand the plan. Ordinary local checks reuse evidence only if the policy allows it, the check is `cacheable`, `HARNESS_ENV_KEY` is set and the latest successful result matches the inputs.
 
 The harness provides three layers:
 
@@ -191,40 +244,26 @@ by every successful `validate` run — is gitignored; the scaffolded `.gitignore
 > `sdlc-harness verify <feature-id>` is what actually runs a feature's declared verification
 > commands and records real, non-fabricatable evidence — see the Commands table above.
 
-## The full SDLC workflow
+## Nine stages and the feedback loop
 
-The repository includes guidance for nine stages, but they are not a mandatory pipeline.
-Stages 4, 6, and 7 are the **always-required core loop** for any feature. Stages 1, 2, 3,
-and 5 are **conditionally required** — each stage document states at the top when it
-applies, and `AGENTS.md`'s Routing Map tells an agent which entry point fits the change
-at hand (new capability vs. small fix vs. incident vs. resuming an existing feature).
-Stages 8 and 9 are gated by `harness.config.json`'s `deploymentMode`/`observabilityMode`
-(each defaults to always-required, so existing repos see no behavior change) — a library,
-CLI, or internal script with no deployment target or post-release audience can set either
-to `"none"` instead of running through a stage that doesn't apply to it.
-
-1. Requirements *(when scope is unclear)*
-2. Architecture & Technical Design (ADRs) *(when the change is load-bearing)*
-3. User Story Design *(when a capability benefits from decomposition first)*
-4. Feature Breakdown — **always**
-5. Milestone Planning *(when new or re-sequenced planning is actually needed)*
-6. Agile Development (TDD) — **always**
-7. Self-Acceptance Testing — **always**
-8. Deployment *(per `deploymentMode`; defaults to always-required)*
-9. Observability & Feedback Loop *(per `observabilityMode`; defaults to always-required)*
+Start at the stage that fits the change. Repeat implementation and review for each feature. Run acceptance when all features in the milestone pass. Deployment and feedback follow project policy.
 
 ```mermaid
 flowchart TB
-    Slice["Feature slice\n(stage 4)"]
-    A["1 Requirements"] -.optional.-> Slice
-    B["2 Architecture / ADRs"] -.optional.-> Slice
-    C["3 User Stories"] -.optional.-> Slice
-    E["5 Milestone Planning"] -.optional.-> Slice
-    Slice --> F["6 Agile TDD"]
-    F --> G["7 Self-Acceptance"]
-    G --> H["8 Deployment"]
-    H --> I["9 Observability and Feedback"]
-    I -."feedback can reopen 1 or 2".-> A
+  A["1 · Requirements"] -.-> D["4 · Feature Breakdown"]
+  B["2 · Architecture and ADRs"] -.-> D
+  C["3 · User Stories"] -.-> D
+  D -.-> E["5 · Milestone Planning"]
+  D --> F["6 · Agile Development / TDD"]
+  E --> F
+  F --> G{"All features passing?"}
+  G -->|No| F
+  G -->|Yes| H["7 · Self-Acceptance"]
+  H -->|Failed| Fix["Track and fix regression"]
+  Fix --> F
+  H -.->|Accepted| I["8 · Deployment"]
+  I -.-> J["9 · Observability and feedback"]
+  J -.-> A
 ```
 
 These documents guide the work; the machine-enforced rules currently focus on feature state,

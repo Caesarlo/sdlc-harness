@@ -6,10 +6,6 @@
   </picture>
 </p>
 
-**[分级测试、上下文和多仓协作指南](docs/harness-v2.md)** · 使用 `sdlc-harness context` 恢复工作。存量项目先运行 `sdlc-harness upgrade --dry-run` 预览迁移。
-
-**本地开发版试点** · 182 个功能的前端仓库中，`status` 用了 17,208 Tokens，`context` 加 `feature show --with-refs` 共 1,274 Tokens（`o200k_base`）。定向验证中位数为 **12.03 秒**。完整命令组合在 Nginx 检查处失败，不能把局部通过当作项目验收通过。详见[试点口径与限制](docs/harness-v2.md#试点测量)。
-
 <h1 align="center">SDLC-Harness</h1>
 
 <p align="center">
@@ -50,6 +46,34 @@
 
 它不绑定特定 Agent：任何能够读取 `AGENTS.md` 和仓库文件的编码 Agent 都可以遵循这套流程。
 Claude Code 还会获得轻量的 skill 包装，方便发现和调用各个阶段。
+
+**[分级测试、上下文和多仓协作指南](docs/harness-v2.md)** · 使用 `sdlc-harness context` 恢复工作。存量项目先运行 `sdlc-harness upgrade --dry-run` 预览迁移。
+
+## 匿名性能测试
+
+同一份代码、相同的依赖、关闭证据复用。每组运行三次，定向验证的等待时间中位数减少了 **58.9 秒**。
+
+| 测量项 | 原流程 | 新流程 | 降幅 |
+| --- | ---: | ---: | ---: |
+| 功能验证耗时中位数 | 70.95 秒 | 12.03 秒 | **83.0%** |
+| 状态查询（`status` → `context`） | 17,208 Tokens | 478 Tokens | **97.2%** |
+| 会话启动材料样本 | 205,870 Tokens | 5,597 Tokens | **97.3%** |
+
+### 测试耗时明细
+
+| 组内次序 | 原命令组合 | 定向验证 |
+| --- | ---: | ---: |
+| 第一次 | 94.38 秒 | 11.28 秒 |
+| 第二次 | 70.95 秒 | 12.03 秒 |
+| 第三次 | 32.84 秒 | 12.66 秒 |
+
+每次定向验证覆盖 **6 个测试文件，50 项通过、1 项跳过**。计时从 CLI 启动到退出，不含依赖安装和手工验收。两列按各组的运行次序展示，未做配对实验。
+
+**如何解读结果**
+
+原流程在定向测试后继续执行项目级检查，三次均在全量测试开始前失败。83.0% 衡量的是本次获得局部反馈的等待时间降幅。完整验收仍需通过项目级检查，本次没有测得其成功耗时。
+
+输入量用 `o200k_base` 统计。启动样本对比了完整读取历史和索引的旧流程与按需读取摘要和功能详情的新流程。单独查询 `context` 和 `feature show --with-refs` 合计 1,274 Tokens。实际费用还取决于读取范围、缓存和模型输出。
 
 ## 它解决什么问题
 
@@ -95,20 +119,49 @@ npx @caesarlo/sdlc-harness validate
 
 然后让你的编码 Agent 先阅读 `AGENTS.md`，协助定义或拆解第一个实际里程碑。
 
-## Agent 的工作方式会发生什么变化
+## 系统架构
+
+开发者、Agent 和 CI 共用一个 CLI。实线表示仓库内的执行路径，虚线表示可选集成。
 
 ```mermaid
-flowchart LR
-    Goal["开发者提出目标"] --> Guide["Agent 读取 AGENTS.md"]
-    Guide --> State["读取当前功能、依赖和 source_refs"]
-    State --> Work["实现并验证一个功能"]
-    Work --> Evidence["记录验证与 review 证据"]
-    Evidence --> Validate["sdlc-harness validate"]
-    Validate -->|通过| Ship["提交 / CI / 部署"]
-    Validate -->|失败| Work
-    Ship --> Checkpoint["更新 progress.md"]
-    Checkpoint --> Guide
+flowchart TB
+  User["开发者 · Agent · CI"] --> CLI["SDLC Harness CLI"]
+  CLI --> Read["上下文与需求追溯"]
+  CLI --> Life["认领与功能状态"]
+  CLI --> Gate["验证与验收"]
+  Read --> Docs["需求 · ADR · 进度"]
+  Life --> State["feature_list.json"]
+  Read --> State
+  Gate --> State
+  Gate --> Tools["Git · 测试框架 · 构建"]
+  State --> Audit["事件与归档"]
+  State -.-> Hub["可选 Hub"]
+  Hub -.-> Repos["已登记的仓库"]
+  classDef focus fill:#FEF3C7,stroke:#B45309,color:#78350F
+  class CLI focus
 ```
+[查看完整的七张架构与流程图](docs/architecture.zh-CN.md)
+
+## 如何选择测试范围
+
+用 `verify F-001 --plan` 预览。只有明确标为 full 的自动检查可以延后。手工检查仍需单独记录观察结果。
+
+```mermaid
+flowchart TB
+  Input["策略 · 范围 · Git 变更"] --> A{"启用分级验证？"}
+  A -->|否| L["保留原有检查"]
+  A -->|是| B{"要求全量验证？"}
+  B -->|是| Full["加入项目级检查"]
+  B -->|否| C{"有局部自动检查？"}
+  C -->|否| L
+  C -->|是| Local["执行局部检查"]
+  Local -.-> Later["全量项延至里程碑"]
+  Full --> R["记录结果"]
+  L --> R
+  Local --> R
+```
+
+`risk: "high"`、命中 `fullSuiteTriggerPaths`、配置触发路径但无法获取差异、显式 `--full` 都会扩大范围。普通局部检查只有在策略允许、单项标记 `cacheable`、设置 `HARNESS_ENV_KEY` 且输入与最新通过证据一致时才复用结果。
 
 这套 harness 提供三层能力：
 
@@ -185,37 +238,26 @@ gitignore；脚手架生成的 `.gitignore` 就是这么配置的。
 > `validate` 验证的是仓库状态和证据记录，它本身不会执行任何命令。真正运行功能声明的验证命令、
 > 并记录真实、不可伪造证据的是 `sdlc-harness verify <feature-id>`——见下方命令表。
 
-## 完整 SDLC 工作流
+## 九个阶段与反馈闭环
 
-仓库包含九个阶段指南，但它们不是一条必经流水线。第 4、6、7 阶段是任何功能都
-**必须经过**的核心循环；第 1、2、3、5 阶段是**按需触发**的——每个阶段文档开头都写明了
-何时适用，`AGENTS.md` 的 Routing Map 也会告诉 Agent 应该从哪个阶段进入（新能力、小
-修复、生产事故，还是继续一个已有功能）。第 8、9 阶段则由 `harness.config.json` 的
-`deploymentMode`/`observabilityMode` 控制（默认都是必须，已有仓库行为不变）——没有部署
-目标或发布后受众的库、CLI、内部脚本可以把两者设为 `"none"`，跳过不适用的阶段。
-
-1. 需求（Requirements）*（范围不明确时）*
-2. 架构与技术设计（Architecture & Technical Design，ADR）*（改动影响架构时）*
-3. 用户故事设计（User Story Design）*（能力值得先拆解时）*
-4. 功能拆解（Feature Breakdown）— **必须**
-5. 里程碑规划（Milestone Planning）*（确实需要新规划或重新排序时）*
-6. 敏捷开发（Agile Development，TDD）— **必须**
-7. 自验收测试（Self-Acceptance Testing）— **必须**
-8. 部署（Deployment）*（由 `deploymentMode` 决定；默认必须）*
-9. 可观测性与反馈闭环（Observability & Feedback Loop）*（由 `observabilityMode` 决定；默认必须）*
+按变更范围选择入口。每个功能都要实现、验证和评审。里程碑下的功能全部通过后再集中验收。是否部署和跟进反馈由项目策略决定。
 
 ```mermaid
 flowchart TB
-    Slice["功能切片\n（第 4 阶段）"]
-    A["1 需求"] -.可选.-> Slice
-    B["2 架构设计 / ADR"] -.可选.-> Slice
-    C["3 用户故事"] -.可选.-> Slice
-    E["5 里程碑规划"] -.可选.-> Slice
-    Slice --> F["6 敏捷 TDD"]
-    F --> G["7 自验收"]
-    G --> H["8 部署"]
-    H --> I["9 可观测性与反馈"]
-    I -."反馈可能重新打开 1 或 2".-> A
+  A["1 · 需求"] -.-> D["4 · 功能拆解"]
+  B["2 · 架构与 ADR"] -.-> D
+  C["3 · 用户故事"] -.-> D
+  D -.-> E["5 · 里程碑规划"]
+  D --> F["6 · 实现、验证、评审"]
+  E --> F
+  F --> G{"功能全部通过？"}
+  G -->|否| F
+  G -->|是| H["7 · 里程碑验收"]
+  H -->|失败| Fix["记录并修复回归"]
+  Fix --> F
+  H -.->|通过| I["8 · 部署"]
+  I -.-> J["9 · 可观测性与反馈"]
+  J -.-> A
 ```
 
 这些文档负责指导工作；目前机器强制执行的规则主要集中在功能状态、依赖、证据记录、来源引用、
