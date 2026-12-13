@@ -1,6 +1,6 @@
 {
   "name": "@caesarlo/sdlc-harness",
-  "version": "0.3.2",
+  "version": "0.4.0",
   "description": "Portable CLI and workflow docs for a requirements-to-deployment coding-agent harness",
   "type": "module",
   "bin": {
@@ -14,7 +14,9 @@
   },
   "files": [
     "src",
-    "templates"
+    "templates",
+    "docs/harness-v2.md",
+    "README.zh-CN.md"
   ],
   "license": "MIT",
   "dependencies": {

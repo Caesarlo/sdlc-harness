@@ -1,5 +1,7 @@
 # Stage 4: Feature Breakdown
 
+Give each feature a focused automated command. List relevant files, symbols and test_files in optional `scope`. Put project-wide checks in `commands.verify` and E2E in `commands.e2e`. Use `tier: "full"` for additional checks due at milestone close. Flag shared changes with `risk: "high"`.
+
 ## Inputs
 - Approved user stories with acceptance criteria from stage 3.
 - Approved ADRs from stage 2.

@@ -1,3 +1,5 @@
+import { loadArchivedFeatureIds } from '../lib/archive.js';
+import { verificationPlan, currentEvidence } from '../lib/planner.js';
 import path from 'node:path';
 import { casTransaction } from '../lib/atomic-write.js';
 import { appendEvent } from '../lib/events.js';
@@ -48,16 +50,21 @@ export function completeFeature(repoRoot, featureId, { owner } = {}) {
       throw new Error(`Feature ${featureId} is claimed by "${feature.claim.owner}", not "${owner}"`);
     }
 
+    const archived = loadArchivedFeatureIds(repoRoot);
     const unmet = (feature.dependencies || []).filter((dependencyId) => {
       const dependency = data.features.find((candidate) => candidate.id === dependencyId);
-      return !dependency || dependency.status !== 'passing';
+      return dependency ? dependency.status !== 'passing' : !archived.has(dependencyId);
     });
     if (unmet.length > 0) throw new Error(`Feature ${featureId} has unmet dependencies: ${unmet.join(', ')}`);
 
     const verifications = feature.verification || [];
     if (verifications.length === 0) throw new Error(`Feature ${featureId} has no declared verification`);
-    const matchedEvidence = verifications.map((verification, index) => (
-      matchingVerificationEvidence(feature, verification, index + 1, commitSha)
+    const plan = verificationPlan(repoRoot, feature);
+    if (plan.progressive && feature.last_verification?.ok === false) throw new Error('Latest verification failed');
+    const matchedEvidence = plan.required.map((verification) => (
+      plan.progressive && verification.type !== 'manual'
+        ? currentEvidence(feature, verification.command, plan)
+        : matchingVerificationEvidence(feature, verification, verifications.indexOf(verification) + 1, commitSha)
     ));
     const missing = matchedEvidence
       .map((matches, index) => (matches.length === 0 ? index + 1 : null))
@@ -93,6 +100,10 @@ export function completeFeature(repoRoot, featureId, { owner } = {}) {
       owner: feature.claim.owner,
       claimId: feature.claim.id,
       review: independentReviews.at(-1),
+    };
+    if (plan.progressive) feature.accepted_plan = {
+      commands: plan.required.filter(v => v.type !== 'manual').map(v => v.command),
+      deferred: plan.deferred, fingerprint: plan.fingerprint,
     };
     feature.status = 'passing';
     feature.blocker = null;

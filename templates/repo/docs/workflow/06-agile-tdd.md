@@ -1,5 +1,7 @@
 # Stage 6: Agile Development (TDD)
 
+Read `feature show <id> --with-refs` and preview `verify <id> --plan`. Use scope and CodeGraph when available for focused tests. Run `verify <id>` before review. Escalate with `--full` if coverage is uncertain. Stage 7 runs at milestone close.
+
 ## Inputs
 - One feature with status `not_started` and all dependencies `passing`.
 
@@ -31,7 +33,7 @@
   4. In the controlling session, diff the test file against the step-2 snapshot; if it
      changed, reject the implementer's change and re-dispatch rather than accepting an
      implementation that edited its own tests to pass. Then run the test again and
-     confirm GREEN, then run the feature's full declared verification.
+     confirm GREEN, then run the planned feature checks.
 - For trivial features, skip the subagent split; TDD in-session is fine, but the
   refactor step and review gate below still apply. "Trivial" is limited to features with
   no branching logic and no external dependency (e.g. a single config value or a pure

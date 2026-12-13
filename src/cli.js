@@ -34,7 +34,9 @@ const cwd = process.cwd();
 
 // Single source of truth for both the top-level command list and each
 // command's own `--help`/`-h` output, so the two can never drift apart.
+import { dispatchV2, v2Help, option } from './commands/v2.js';
 const HELP_TEXT = {
+  ...v2Help,
   init: {
     summary: 'Scaffold the complete harness in an empty or new repository.',
     usage: ['sdlc-harness init [--force]'],
@@ -53,7 +55,7 @@ const HELP_TEXT = {
   },
   traceability: {
     summary: 'Print the requirement -> story -> acceptance criterion -> feature -> verification matrix as JSON.',
-    usage: ['sdlc-harness traceability'],
+    usage: ['sdlc-harness traceability [--gaps-only]'],
   },
   'new-feature': {
     summary: 'Append a new feature to feature_list.json.',
@@ -76,12 +78,15 @@ const HELP_TEXT = {
       '  Moves the milestone and all of its features to .harness/archive/<milestone-id>.json.',
       '  Every feature in the milestone must already be "passing".',
       'sdlc-harness milestone list-archived',
+      'sdlc-harness milestone verify <id> [--group <group>]',
       '  List archived milestones (id, title, feature count, archived-at/by) as JSON.',
     ],
   },
   feature: {
     summary: 'Claim-lifecycle actions on a single feature.',
     usage: [
+       'sdlc-harness feature show <id> [--with-refs] [--budget 3000]',
+      'sdlc-harness feature archive <id|--passing> [--apply]',
       'sdlc-harness feature start <feature-id> [--owner <name>] [--actor <id>] [--ttl <minutes>]',
       'sdlc-harness feature complete <feature-id> [--owner <name>]',
       'sdlc-harness feature block <feature-id> --reason <text> [--owner <name>]',
@@ -90,7 +95,7 @@ const HELP_TEXT = {
   },
   verify: {
     summary: "Run a feature's declared automated verification commands and record pass/fail evidence. Manual entries are skipped — record those with \"evidence manual\".",
-    usage: ['sdlc-harness verify <feature-id>'],
+    usage: ['sdlc-harness verify <feature-id> [--plan] [--full]'],
   },
   review: {
     summary: 'Record structured review evidence bound to the current commit.',
@@ -132,11 +137,11 @@ const HELP_TEXT = {
   },
   env: {
     summary: 'List or run the project-level environment commands from harness.config.json.',
-    usage: ['sdlc-harness env', 'sdlc-harness env check'],
+    usage: ['sdlc-harness env', 'sdlc-harness env check [--profile fast|bootstrap|full]'],
   },
   session: {
-    summary: 'Read-only end-of-session report (validate + env check + git/status summary).',
-    usage: ['sdlc-harness session close'],
+    summary: 'Close the session with validation, configured profile and git summary.',
+    usage: ['sdlc-harness session close [--full]'],
   },
   feedback: {
     summary: 'Append a well-formed entry to docs/product/feedback-log.md.',
@@ -224,6 +229,7 @@ async function main() {
     return;
   }
 
+  if (await dispatchV2(cwd, command, rest)) return;
   switch (command) {
     case 'init': {
       const force = process.argv.includes('--force');
@@ -378,9 +384,9 @@ async function main() {
         return;
       }
       try {
-        const result = runVerify(cwd, featureId);
+        const result = runVerify(cwd, featureId, { full: rest.includes('--full') });
         for (const r of result.results) {
-          const label = r.exitCode === 0 ? 'PASS' : 'FAIL';
+          const label = r.reused ? 'REUSE' : r.exitCode === 0 ? 'PASS' : 'FAIL';
           console.log(`[${label}] ${r.command} (exit ${r.exitCode})`);
         }
         if (result.manualSkipped > 0) {
@@ -704,7 +710,7 @@ async function main() {
         }
         break;
       }
-      const { configured, ok, results } = runEnvCheck(cwd);
+      const { configured, ok, results } = runEnvCheck(cwd, { profile: option(rest, '--profile') });
       if (!configured) {
         console.log('No environment commands configured — nothing to check.');
         break;
@@ -747,7 +753,7 @@ async function main() {
         process.exitCode = 1;
         return;
       }
-      const result = runSessionClose(cwd);
+      const result = runSessionClose(cwd, { profile: rest.includes('--full') ? 'full' : undefined });
       if (!result.validate.ok) {
         console.error(`validate FAILED with ${result.validate.errors.length} error(s):`);
         for (const e of result.validate.errors) console.error(`  - ${e}`);

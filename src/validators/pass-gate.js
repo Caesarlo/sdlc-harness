@@ -2,7 +2,7 @@ import { resolveWipLimit, DEFAULT_OWNER_BUCKET } from '../lib/wip-limit.js';
 
 const PLACEHOLDER_PATTERN = /-(SCOPE|RELEASE)-\d+$/;
 
-export function validatePassGate(data, previousSnapshot, archivedIds = new Set()) {
+export function validatePassGate(data, previousSnapshot, archivedIds = new Set(), config = {}) {
   const errors = [];
 
   const wipLimit = resolveWipLimit(data.rules);
@@ -33,8 +33,30 @@ export function validatePassGate(data, previousSnapshot, archivedIds = new Set()
     if (!evidence.some((e) => e.kind === 'review' && e.result === 'passed')) {
       errors.push(`Feature ${feature.id} is passing but has no passing review evidence`);
     }
-    const hasSuccessfulCiRun = evidence.some((e) => e.kind === 'test' && e.result === 'passed' && e.ci);
+    const plan = feature.accepted_plan;
+    if (plan && (!Array.isArray(plan.commands) || !Array.isArray(plan.deferred) || !plan.fingerprint)) {
+      errors.push(feature.id + ' invalid acceptance plan');
+      continue;
+    }
+    if (plan) {
+      if (plan.deferred.length && !(feature.verification || []).some(v => v.type !== 'manual' && v.tier !== 'full' && plan.commands.includes(v.command))) {
+        errors.push(feature.id + ' cannot defer without a local test');
+      }
+      if (feature.risk === 'high' && (plan.deferred.length || (config.commands?.verify && !plan.commands.includes(config.commands.verify)))) {
+        errors.push(feature.id + ' requires full verification');
+      }
+      if (!config.verificationPolicy?.requireMilestoneFullVerify) errors.push(feature.id + ' requires milestone policy');
+      for (const command of plan.commands) {
+        if (!evidence.some(e => e.kind === 'test' && e.command === command && e.result === 'passed'
+          && e.input_hash === plan.fingerprint)) errors.push(feature.id + ' missing plan evidence: ' + command);
+      }
+    }
+    const hasSuccessfulCiRun = !plan && evidence.some((e) => e.kind === 'test' && e.result === 'passed' && e.ci);
     for (const [index, verification] of (feature.verification || []).entries()) {
+      if (plan && verification.type !== 'manual') {
+        if (verification.tier === 'full' && plan.deferred.includes(verification.command)) continue;
+        if (!plan.commands.includes(verification.command)) errors.push(feature.id + ' verification missing from plan');
+      }
       const hasEvidence = verification.type === 'manual'
         ? evidence.some((e) => e.kind === 'manual' && e.verification_index === index + 1 && e.result === 'passed')
         : hasSuccessfulCiRun || evidence.some((e) => (

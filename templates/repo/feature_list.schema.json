@@ -50,7 +50,12 @@
         "properties": {
           "id": { "type": "string" },
           "title": { "type": "string" },
-          "objective": { "type": "string" }
+          "objective": { "type": "string" },
+          "verification": { "type": "array", "items": {
+            "type": "object", "required": ["type", "command"],
+            "properties": { "type": { "const": "automated" }, "command": { "type": "string", "minLength": 1 } }
+          } },
+          "acceptance": { "type": "object" }
         }
       }
     },
@@ -69,6 +74,12 @@
           },
           "title": { "type": "string" },
           "behavior": { "type": "string" },
+          "group": { "type": "string" },
+          "scope": { "type": "object", "properties": {
+            "files": { "type": "array", "items": { "type": "string" } },
+            "symbols": { "type": "array", "items": { "type": "string" } },
+            "test_files": { "type": "array", "items": { "type": "string" } }
+          } },
           "owner": {
             "type": "string",
             "description": "Agent or developer this feature is assigned to. Features with no owner share one implicit bucket, so a repo that never sets owner keeps the old single-active-feature behavior."
@@ -110,6 +121,8 @@
               "required": ["type", "command", "expected"],
               "properties": {
                 "type": { "enum": ["automated", "manual"] },
+                "tier": { "enum": ["targeted", "integration", "full"] },
+                "cacheable": { "type": "boolean" },
                 "command": { "type": "string" },
                 "expected": { "type": "string" },
                 "source_refs": {

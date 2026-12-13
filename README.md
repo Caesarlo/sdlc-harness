@@ -6,6 +6,10 @@
   </picture>
 </p>
 
+**[Progressive verification, focused context and multi-repo Hub](docs/harness-v2.md)** · Start with `sdlc-harness context`. Existing repositories can preview migration using `sdlc-harness upgrade --dry-run`.
+
+**Local build pilot** · In a frontend repository with 182 features, `status` used 17,208 tokens. `context` plus `feature show --with-refs` used 1,274 (`o200k_base`). Median focused verification took **12.03 seconds**. The full command path failed its Nginx check, so project acceptance remains blocked. [Measurement notes](docs/harness-v2.md#试点测量).
+
 <h1 align="center">SDLC-Harness</h1>
 
 <p align="center">
@@ -291,8 +295,8 @@ Run `sdlc-harness --help` (or `-h`) for the full command list, or `sdlc-harness 
 | `sdlc-harness workspace prune` | Remove workspaces whose claim has been released or expired; skips (reports) any that are dirty. Never touches a workspace under an active claim. |
 | `sdlc-harness workspace status` | List all workspaces with their claim/on-disk state, as JSON. |
 | `sdlc-harness env` | List the project-level environment commands configured in `harness.config.json`'s `commands` field. |
-| `sdlc-harness env check` | Actually run the configured `bootstrap`/`verify`/`e2e`/`health` commands, in that order, stopping at the first failure — proves the project installs, builds, and runs, not just that `feature_list.json` is valid. |
-| `sdlc-harness session close` | Read-only end-of-session report: runs `validate`, runs `env check` (if configured), and summarizes git state and `status`'s ready/blocked/next-action view — exits non-zero if `validate` or a configured environment command failed. |
+| `sdlc-harness env check` | Run the configured profile. New templates default to fast (smoke and health). Use `--profile full` for bootstrap, verify, e2e and health. |
+| `sdlc-harness session close` | End-of-session report and checkpoint. Runs `validate`, runs `env check` (if configured), and summarizes git state and `status`'s ready/blocked/next-action view — exits non-zero if `validate` or a configured environment command failed. |
 | `sdlc-harness feedback log --source <text> --severity <S1\|S2\|S3\|S4> --observation <text> --disposition <Actioned\|Deferred\|Declined\|Monitoring> [--detail <text>]` | Append a well-formed entry to `docs/product/feedback-log.md` (stage 9) — enforces the shape by construction instead of trusting a hand-written Markdown entry; `validate` also checks any entry that was hand-edited anyway. |
 
 All claim commands accept `--owner <name>` (defaults to `harness.config.json`'s `defaultOwner`), `--actor <id>` (distinguishes multiple Agent sessions run by the same owner — claim uniqueness is always per-feature, never per-actor), and `--ttl <minutes>` (lease length, default 120).
@@ -336,7 +340,7 @@ closes that gap:
 }
 ```
 
-All four are optional; `sdlc-harness env check` runs whichever are set, in that order,
+All four are optional. `sdlc-harness env check --profile full` runs whichever are set, in that order,
 and stops at the first failure. `start` and `cleanup` are also recognized keys but aren't
 run by `env check` — they're situational (start a long-running dev server, tear down
 state) rather than pass/fail checks; reference them directly when needed. Leaving

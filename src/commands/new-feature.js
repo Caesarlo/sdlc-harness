@@ -1,3 +1,4 @@
+import { loadConfig as verificationConfig } from '../lib/config.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import readline from 'node:readline/promises';
@@ -29,7 +30,7 @@ function normalizeFeature(raw) {
   if (feature.status && feature.status !== 'not_started') {
     throw new Error('A newly created feature must have status "not_started"');
   }
-  if (feature.claim || feature.workspace || (feature.evidence || []).length > 0) {
+  if (feature.accepted_plan || feature.verification_base || feature.archive_ref || feature.claim || feature.workspace || (feature.evidence || []).length > 0) {
     throw new Error('A newly created feature cannot include claim, workspace, or evidence state');
   }
 
@@ -82,6 +83,17 @@ export function runNewFeatureFromFile(repoRoot, inputPath) {
     raw = JSON.parse(fs.readFileSync(resolved, 'utf8'));
   } catch (err) {
     throw new Error(`Feature input is not valid JSON: ${err.message}`);
+  }
+  const input = raw?.feature ?? raw;
+  if (input && !input.verification && input.scope?.test_files?.length) {
+    const template = verificationConfig(path.join(repoRoot,'harness.config.json')).commands.testTargeted;
+    const files = input.scope.test_files;
+    if (!template?.includes('{targets}') || !Array.isArray(files) || !files.every(file =>
+      typeof file === 'string' && /^[a-zA-Z0-9_][a-zA-Z0-9._/-]*$/.test(file)
+      && resolveSafeRepoPath(repoRoot, file) && fs.statSync(path.join(repoRoot,file)).isFile())) {
+      throw new Error('Expected commands.testTargeted with {targets} and repository test file paths');
+    }
+    input.verification = [{ type:'automated', tier:'targeted', command:template.replaceAll('{targets}',files.join(' ')), expected:'exit 0' }];
   }
   const feature = normalizeFeature(raw);
   const candidate = { ...current, features: [...current.features, feature] };

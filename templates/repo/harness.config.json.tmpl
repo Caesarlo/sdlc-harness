@@ -6,6 +6,11 @@
   "collaborationMode": "solo",
   "deploymentMode": "required",
   "observabilityMode": "feedback-only",
+  "verificationPolicy": {
+    "sessionCheckProfile": "fast",
+    "requireMilestoneFullVerify": true,
+    "fullSuiteTriggerPaths": ["package*.json", "**/*lock*", "src/shared/**", "**/migrations/**"]
+  },
   "commands": {
     "bootstrap": "",
     "verify": "",

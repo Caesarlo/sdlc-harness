@@ -1,3 +1,4 @@
+import { loggedExec } from './run-log.js';
 import { spawnSync } from 'node:child_process';
 import { loadConfig } from './config.js';
 import path from 'node:path';
@@ -14,16 +15,20 @@ const CHECK_ORDER = ['bootstrap', 'verify', 'e2e', 'health'];
 // project actually installs, builds, and runs, not just that
 // `feature_list.json` is structurally valid. Stops at the first failure,
 // since a broken bootstrap makes every later command's result meaningless.
-export function runEnvCheck(repoRoot, { exec = spawnSync } = {}) {
+export function runEnvCheck(repoRoot, { exec = spawnSync, profile } = {}) {
   const config = loadConfig(path.join(repoRoot, 'harness.config.json'));
-  const configured = CHECK_ORDER.filter((key) => config.commands[key]);
+  profile ??= config.verificationPolicy?.sessionCheckProfile ?? 'full';
+  const order = { fast: ['smoke', 'health'], bootstrap: ['bootstrap'], full: CHECK_ORDER }[profile];
+  if (!Array.isArray(order)) throw new Error('Expected --profile fast|bootstrap|full');
+  const configured = order.filter((key) => config.commands[key]);
 
   const results = [];
   let ok = true;
   for (const key of configured) {
     const command = config.commands[key];
     if (!ok) break;
-    const result = exec(command, { cwd: repoRoot, shell: true, encoding: 'utf8' });
+    const runner = config.verificationPolicy && exec === spawnSync ? loggedExec : exec;
+    const result = runner(command, { cwd: repoRoot, shell: true, encoding: 'utf8' });
     const passed = result.status === 0;
     results.push({
       key, command, exitCode: result.status, stdout: result.stdout ?? '', stderr: result.stderr ?? '', passed,

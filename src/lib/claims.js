@@ -1,3 +1,5 @@
+import { currentCommitSha } from './current-commit.js';
+import { loadConfig as verificationConfig } from './config.js';
 import crypto from 'node:crypto';
 import path from 'node:path';
 import { casTransaction } from './atomic-write.js';
@@ -5,6 +7,12 @@ import { appendEvent } from './events.js';
 import { FeatureNotFoundError } from './errors.js';
 import { resolveWipLimit } from './wip-limit.js';
 import { loadArchivedFeatureIds } from './archive.js';
+
+function captureBase(root, feature) {
+  if (verificationConfig(path.join(root, 'harness.config.json')).verificationPolicy?.requireMilestoneFullVerify) {
+    feature.verification_base ??= currentCommitSha(root);
+  }
+}
 
 export const DEFAULT_TTL_MINUTES = 120;
 
@@ -143,6 +151,7 @@ export function claimFeature(repoRoot, featureId, {
       throw new WipLimitExceededError(owner, wipLimit);
     }
     const record = newClaimRecord({ owner, actorId, ttlMinutes });
+    captureBase(repoRoot, feature);
     feature.claim = record;
     if (!feature.owner) feature.owner = owner;
     if (feature.status === 'not_started') feature.status = 'in_progress';
@@ -167,6 +176,7 @@ export function claimNextFeature(repoRoot, { owner, actorId, ttlMinutes = DEFAUL
     const record = newClaimRecord({ owner, actorId, ttlMinutes, extra: { feature_id: feature.id } });
     feature.claim = record;
     if (!feature.owner) feature.owner = owner;
+    captureBase(repoRoot, feature);
     feature.status = 'in_progress';
     return record;
   });

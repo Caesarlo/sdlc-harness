@@ -26,7 +26,7 @@ const TEST_STRATEGIES = ['isolated-tdd', 'in-session-tdd', 'team-default'];
 const COLLABORATION_MODES = ['solo', 'team'];
 const DEPLOYMENT_MODES = ['required', 'optional', 'none'];
 const OBSERVABILITY_MODES = ['runtime', 'feedback-only', 'none'];
-const COMMAND_KEYS = ['bootstrap', 'start', 'verify', 'e2e', 'health', 'cleanup'];
+const COMMAND_KEYS = ['bootstrap', 'start', 'verify', 'e2e', 'health', 'cleanup', 'smoke', 'testTargeted'];
 
 export function loadConfig(configPath) {
   if (!fs.existsSync(configPath)) return { ...DEFAULT_CONFIG, commands: {} };
@@ -48,6 +48,14 @@ export function loadConfig(configPath) {
     if (!COMMAND_KEYS.includes(key)) {
       throw new Error(`harness.config.json: commands.${key} is not a recognized command (expected one of ${COMMAND_KEYS.join(', ')})`);
     }
+  }
+  const policy = config.verificationPolicy;
+  if (policy && (typeof policy !== 'object' || Array.isArray(policy)
+      || ['requireMilestoneFullVerify', 'reuseEvidence'].some(k => k in policy && typeof policy[k] !== 'boolean')
+      || !['fast', 'full'].includes(policy.sessionCheckProfile ?? 'full')
+      || (policy.fullSuiteTriggerPaths && (!Array.isArray(policy.fullSuiteTriggerPaths)
+        || policy.fullSuiteTriggerPaths.some(p => typeof p !== 'string' || !p))))) {
+    throw new Error('Invalid verificationPolicy');
   }
   return config;
 }

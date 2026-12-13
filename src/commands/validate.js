@@ -18,7 +18,7 @@ import { loadArchivedFeatureIds } from '../lib/archive.js';
 
 const SNAPSHOT_RELATIVE_PATH = path.join('.harness', 'last-validated-features.json');
 
-export function runValidate(repoRoot) {
+export function runValidate(repoRoot, { readOnly = false } = {}) {
   let data;
   try {
     data = JSON.parse(fs.readFileSync(path.join(repoRoot, 'feature_list.json'), 'utf8'));
@@ -68,7 +68,7 @@ export function runValidate(repoRoot) {
   const namedResults = [
     ['structural', structuralResult],
     ['dependency-cycles', validateDependencyCycles(data, archivedIds)],
-    ['pass-gate', validatePassGate(data, previousSnapshot, archivedIds)],
+    ['pass-gate', validatePassGate(data, previousSnapshot, archivedIds, config)],
     ['dependency-readiness', validateDependencyReadiness(data)],
     ['milestone-order', validateMilestoneOrder(data)],
     ['adr-coverage', validateAdrCoverage(config, path.join(repoRoot, 'docs', 'adr'))],
@@ -84,7 +84,7 @@ export function runValidate(repoRoot) {
     for (const error of result.errors) errors.push(`[${name}] ${error}`);
   }
 
-  if (errors.length === 0) {
+  if (!readOnly && errors.length === 0) {
     fs.mkdirSync(path.dirname(snapshotPath), { recursive: true });
     fs.writeFileSync(snapshotPath, JSON.stringify(data, null, 2));
   }

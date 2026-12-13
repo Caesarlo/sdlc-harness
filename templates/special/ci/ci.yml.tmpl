@@ -29,6 +29,9 @@ jobs:
         with:
           node-version: 24
       - run: npx @caesarlo/sdlc-harness validate
+      # Once configured, use env check --profile fast for feature pushes.
+      # Require env check --profile full on pull requests before merging.
+      # For Hub CI, check out registered repos and run hub verify at the root.
       # This step intentionally fails until the real lint/type-check/test/build
       # commands for {{projectName}} are wired in below — a CI workflow that can
       # go green without ever running a real check is worse than no CI at all.

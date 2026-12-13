@@ -6,6 +6,10 @@
   </picture>
 </p>
 
+**[分级测试、上下文和多仓协作指南](docs/harness-v2.md)** · 使用 `sdlc-harness context` 恢复工作。存量项目先运行 `sdlc-harness upgrade --dry-run` 预览迁移。
+
+**本地开发版试点** · 182 个功能的前端仓库中，`status` 用了 17,208 Tokens，`context` 加 `feature show --with-refs` 共 1,274 Tokens（`o200k_base`）。定向验证中位数为 **12.03 秒**。完整命令组合在 Nginx 检查处失败，不能把局部通过当作项目验收通过。详见[试点口径与限制](docs/harness-v2.md#试点测量)。
+
 <h1 align="center">SDLC-Harness</h1>
 
 <p align="center">
@@ -282,8 +286,8 @@ git config core.hooksPath .githooks
 | `sdlc-harness workspace prune` | 移除 claim 已释放或已过期的 workspace；有未提交/未推送内容的会跳过并报告，而不是被强制删除。永远不会碰仍在有效 claim 下的 workspace。 |
 | `sdlc-harness workspace status` | 以 JSON 形式列出所有 workspace 及其 claim/磁盘状态。 |
 | `sdlc-harness env` | 列出 `harness.config.json` 的 `commands` 字段中配置的项目级环境命令。 |
-| `sdlc-harness env check` | 真正运行配置好的 `bootstrap`/`verify`/`e2e`/`health` 命令（按此顺序），遇到第一个失败就停止——用来证明项目本身能装、能编译、能跑，而不仅仅是 `feature_list.json` 结构合法。 |
-| `sdlc-harness session close` | 只读的会话收尾报告：运行 `validate`、运行 `env check`（如已配置）、汇总 git 状态和 `status` 的 ready/blocked/next-action 视图——`validate` 失败或某个已配置的环境命令失败时以非零状态退出。 |
+| `sdlc-harness env check` | 按策略执行检查。新模板默认 fast，仅运行 smoke 和 health。`--profile full` 按顺序运行 bootstrap、verify、e2e、health。 |
+| `sdlc-harness session close` | 生成会话报告和检查点，运行 `validate`、运行 `env check`（如已配置）、汇总 git 状态和 `status` 的 ready/blocked/next-action 视图——`validate` 失败或某个已配置的环境命令失败时以非零状态退出。 |
 | `sdlc-harness feedback log --source <text> --severity <S1\|S2\|S3\|S4> --observation <text> --disposition <Actioned\|Deferred\|Declined\|Monitoring> [--detail <text>]` | 向 `docs/product/feedback-log.md`（第 9 阶段）追加一条格式正确的记录——从结构上保证格式正确，而不是依赖手写 Markdown；即便有人手改了日志，`validate` 也会检查格式。 |
 
 所有 claim 相关命令都支持 `--owner <name>`（默认取 `harness.config.json` 的 `defaultOwner`）、
@@ -338,7 +342,7 @@ ruleset）在 token 权限不足时会报告 `unknown` 而不是 `fail`——这
 }
 ```
 
-四项都是可选的；`sdlc-harness env check` 会按顺序运行已配置的项，遇到第一个失败就停止。
+四项都是可选的。`sdlc-harness env check --profile full` 会按顺序运行已配置的项，遇到第一个失败就停止。
 `start` 和 `cleanup` 也是识别的字段名，但 `env check` 不会运行它们——它们是场景化的操作
 （启动一个长期运行的开发服务器、清理状态），而不是通过/失败检查；需要时直接引用即可。
 `commands` 留空时行为和现在完全一样——`env check` 会报告“未配置任何命令”而不是失败。

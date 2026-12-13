@@ -1,3 +1,5 @@
+import { verificationPlan, currentEvidence } from '../lib/planner.js';
+import { loggedExec } from '../lib/run-log.js';
 import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import { readJsonWithStamp, writeJsonCas, RevisionConflictError } from '../lib/atomic-write.js';
@@ -77,7 +79,7 @@ function runOneVerification(repoRoot, verification, exec) {
 // `exec` defaults to child_process.spawnSync and exists as an injection
 // point for tests that need to simulate side effects (like a concurrent
 // writer) happening exactly when a verification command runs.
-export function runVerify(repoRoot, featureId, { exec = spawnSync } = {}) {
+export function runVerify(repoRoot, featureId, { exec = spawnSync, full = false } = {}) {
   const config = loadConfig(path.join(repoRoot, 'harness.config.json'));
   const { autoClaimed } = ensureClaimedForVerify(repoRoot, featureId, config);
 
@@ -88,10 +90,20 @@ export function runVerify(repoRoot, featureId, { exec = spawnSync } = {}) {
     const feature = data.features.find((f) => f.id === featureId);
     if (!feature) throw new FeatureNotFoundError(featureId);
 
-    const verifications = feature.verification || [];
+    const plan = verificationPlan(repoRoot, feature, { full });
+    const verifications = plan.required;
     const automatedVerifications = verifications.filter((v) => v.type !== 'manual');
     const manualSkipped = verifications.length - automatedVerifications.length;
-    const results = automatedVerifications.map((v) => runOneVerification(repoRoot, v, exec));
+    const started = Date.now();
+    const results = automatedVerifications.map((v) => {
+      if (!full && !plan.reason && plan.reuse && v.cacheable === true && currentEvidence(feature, v.command, plan).length) {
+        return { command: v.command, exitCode: 0, reused: true };
+      }
+      return runOneVerification(repoRoot, v, plan.progressive && exec === spawnSync ? loggedExec : exec);
+    });
+    if (plan.progressive && verificationPlan(repoRoot, feature, { full }).fingerprint !== plan.fingerprint) {
+      throw new Error('Inputs changed during verification. Re-run verify.');
+    }
     // A pure-manual feature (or an all-manual remainder after filtering)
     // has nothing automated to fail, so it's vacuously ok — schema
     // validation already guarantees `verifications` itself is non-empty,
@@ -101,8 +113,9 @@ export function runVerify(repoRoot, featureId, { exec = spawnSync } = {}) {
     const commitSha = currentCommitSha(repoRoot);
     const recordedAt = new Date().toISOString();
 
-    const newEvidence = results.map((r) => ({
+    const newEvidence = results.filter(r => !r.reused).map((r) => ({
       kind: 'test',
+      ...(plan.progressive ? { input_hash: plan.fingerprint, escalated_reason: plan.reason } : {}),
       command: r.command,
       result: r.exitCode === 0 ? 'passed' : 'failed',
       recorded_at: recordedAt,
@@ -113,6 +126,9 @@ export function runVerify(repoRoot, featureId, { exec = spawnSync } = {}) {
     function applyEvidence(targetData) {
       const targetFeature = targetData.features.find((f) => f.id === featureId);
       if (!targetFeature) throw new FeatureNotFoundError(featureId);
+      if (plan.progressive) {
+        targetFeature.last_verification = { fingerprint: plan.fingerprint, full, ok };
+      }
       targetFeature.evidence = [...(targetFeature.evidence || []), ...newEvidence];
     }
 
@@ -135,6 +151,8 @@ export function runVerify(repoRoot, featureId, { exec = spawnSync } = {}) {
       feature_id: featureId,
       ok,
       commit_sha: commitSha,
+      duration_ms: Date.now() - started, deferred: plan.deferred, reason: plan.reason,
+      reused: results.filter(r => r.reused).length,
       commands: results.map((r) => ({ command: r.command, exit_code: r.exitCode })),
     });
 

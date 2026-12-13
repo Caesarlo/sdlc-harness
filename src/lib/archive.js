@@ -1,3 +1,4 @@
+import { assertAccepted } from './planner.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { readJsonWithStamp, writeJsonCas, RevisionConflictError } from './atomic-write.js';
@@ -88,6 +89,7 @@ export function archiveMilestone(repoRoot, milestoneId, { actor } = {}) {
       .map((f) => `${f.id} is ${f.status}`);
     if (blockers.length > 0) throw new MilestoneNotArchivableError(milestoneId, blockers);
 
+    assertAccepted(repoRoot, milestone, features);
     record = {
       milestone,
       features,

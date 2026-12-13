@@ -1,10 +1,10 @@
 # Stage 7: Self-Acceptance Testing
 
 ## Inputs
-- A feature (or milestone) whose individual features are all `passing`.
+- A milestone whose individual features are all `passing`.
 
 ## What The Agent Does
-- Run the full verification suite, not just the one feature's own check.
+- Run `sdlc-harness milestone verify <id>` once at milestone close. Configure `commands.verify` and the required `commands.e2e` first. Resolve failures and verify again before archive.
 - For each feature area being closed out, confirm there is at least one end-to-end or
   black-box check exercising it — a stack of unit tests alone is not self-acceptance.
 - Investigate and fix any regression before proceeding; do not mark anything `passing`
